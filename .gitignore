@@ -1,0 +1,5 @@
+reviews/
+before/
+after/
+__pycache__/
+*.pyc
