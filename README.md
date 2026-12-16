@@ -51,6 +51,18 @@ Then start a new Claude Code session and type:
 /crack-review https://github.com/owner/project
 ```
 
+`/crack-review` is typed in Claude, not in PowerShell. To start it from a terminal, for example in VS Code, install Claude Code for the terminal once:
+
+```powershell
+winget install Anthropic.ClaudeCode
+```
+
+Open a new terminal in this folder. Then run:
+
+```powershell
+.\crack-review.cmd https://github.com/owner/project
+```
+
 If you move this folder, install the skill again.
 
 Claude reads the code and lists what it found. The tool then checks each claim against the real files. It rejects a claim when the quoted code is not in the file, or when something "missing" is actually there.
