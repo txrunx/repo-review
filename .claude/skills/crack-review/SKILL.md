@@ -1,11 +1,11 @@
 ---
-name: repo-review
-description: Review a repository (a folder or a Git address), find what is wrong or missing, prove every finding, and prepare short call notes. Use when the user asks to review, evaluate or check a repo or project.
+name: crack-review
+description: Crack and review any codebase (a folder or a Git address). Explains how it works, finds what is wrong or missing, proves every finding with file and line, and makes two PDFs plus short call notes. Use when the user asks to crack, review, evaluate or check a repo or project.
 ---
 
-# Repo review
+# Crack and review a codebase
 
-Input: a folder or a Git address. Work in the folder that contains `review.py`.
+Input: a folder or a Git address. Work in the tool folder: the one that contains `review.py`.
 
 ## Rules
 
@@ -19,10 +19,11 @@ Input: a folder or a Git address. Work in the folder that contains `review.py`.
 1. Run `python review.py <target>`. The offline checks read every text file. Ask before adding `--deps`, because it sends library names to OSV.dev.
    If the project is a copy of a known open-source project with extra work added, ask which folders are the person's own work, and use `--only folder1,folder2`.
 2. Read `reviews/<name>/findings.json`. Open the code for every High and Medium finding marked `CHECK`. Decide whether each one is real. When one is clearly a false alarm, tell the user why, and offer to add its id to `reviews/<name>/ignore.txt`.
-3. Review the areas listed under `profile.areas`, using the questions below. Follow one real user action from start to finish through the code.
-4. Write what you found to `reviews/<name>/ai-findings.json`, in the format below.
-5. Run `python review.py ai reviews/<name> reviews/<name>/ai-findings.json`. It rejects every claim that the files do not support. Read the code again for each rejected claim, then correct it or drop it. Do not reword a claim only to make it pass.
-6. Give the user the result: one sentence verdict, what is missing, what is wrong, what is good, what to say on the call, and questions to ask. Use short, plain words. Link `reviews/<name>/report.html`.
+3. Understand it before you judge it. Read the entry points and the main files, then note in plain words: what it is for, its main parts, how they talk to each other, where data is stored, and what happens from one click to the saved result.
+4. Review the areas listed under `profile.areas`, using the questions below.
+5. Write what you found to `reviews/<name>/ai-findings.json`, in the format below.
+6. Run `python review.py ai reviews/<name> reviews/<name>/ai-findings.json`. It rejects every claim that the files do not support. Read the code again for each rejected claim, then correct it or drop it. Do not reword a claim only to make it pass.
+7. Give the user the result: how it works in a few lines, one sentence verdict, what is missing, what is wrong, what is good, what to say on the call, and questions to ask. Use short, plain words. Link `reviews/<name>/review.pdf` and `reviews/<name>/checks-explained.pdf`.
 
 ## What to look for
 

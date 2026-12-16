@@ -1,0 +1,22 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Review a project",
+      "type": "process",
+      "command": "python",
+      "args": ["${workspaceFolder}/review.py"],
+      "group": { "kind": "build", "isDefault": true },
+      "presentation": { "reveal": "always", "focus": true, "clear": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Test the tool",
+      "type": "process",
+      "command": "python",
+      "args": ["-m", "unittest", "discover", "tests"],
+      "group": { "kind": "test", "isDefault": true },
+      "problemMatcher": []
+    }
+  ]
+}

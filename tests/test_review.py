@@ -12,7 +12,7 @@ import unittest
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 
-from reviewer import project, report, rules, verify  # noqa: E402
+from reviewer import checks, pdf, project, report, rules, verify  # noqa: E402
 from reviewer.files import Repo  # noqa: E402
 
 TOKEN = "gh" + "p_" + "a1B2c3D4e5" * 4
@@ -132,16 +132,17 @@ class Safety(Case):
         files = {"a.py": f'password = "{PASSWORD}"', "b.md": f"token {TOKEN} and {TOKEN}", "c.html": f"<b>Password</b> {PASSWORD}"}
         found = [f.as_dict() for f in self.scan(**files)]
         data = {"name": "x", "commit": "", "date": "", "profile": project.profile(Repo(self.root)) | {"good": []},
-                "findings": found, "rejected": [], "limits": [], "skipped": []}
-        for text in (report.markdown(data), report.webpage(data), json.dumps(data)):
+                "findings": found, "rejected": [], "limits": [], "skipped": [], "kinds": ["always"], "hidden_rules": []}
+        for text in (report.markdown(data), report.webpage(data), pdf.review(data), pdf.explained(data), json.dumps(data)):
             self.assertNotIn(PASSWORD, text)
             self.assertNotIn(TOKEN, text)
 
     def test_project_text_cannot_become_html(self):
         found = [f.as_dict() for f in self.scan(**{"a.js": "eval(x) // <script>alert(1)</script>"})]
         data = {"name": "x", "commit": "", "date": "", "profile": project.profile(Repo(self.root)) | {"good": []},
-                "findings": found, "rejected": [], "limits": [], "skipped": []}
-        self.assertNotIn("<script>", report.webpage(data))
+                "findings": found, "rejected": [], "limits": [], "skipped": [], "kinds": ["always"], "hidden_rules": []}
+        for text in (report.webpage(data), pdf.review(data), pdf.explained(data)):
+            self.assertNotIn("<script>", text)
 
     def test_private_untracked_files_are_left_alone(self):
         self.git("init", "-q")
@@ -212,6 +213,43 @@ class AiClaims(Case):
         self.assertIsNone(self.judge(absent_file="app.py")[0])
 
 
+class Explained(Case):
+    def result(self, name, **data):
+        base = {"findings": [], "hidden_rules": [], "kinds": ["always"]}
+        return next(r for c, r, _ in checks.results({**base, **data}) if c.name == name)
+
+    def test_every_rule_is_explained(self):
+        import re
+        explained = {r for c in checks.CHECKS for r in c.rules}
+        used = {r[0] for r in rules.LINE_RULES}
+        for name in ("rules.py", "project.py"):
+            with open(os.path.join(HERE, "reviewer", name), encoding="utf-8") as fh:
+                used |= set(re.findall(r'(?:Finding\(|make\(f, |missing\()"([a-z-]+)"', fh.read()))
+        self.assertEqual(used, explained)
+
+    def test_check_without_files_is_not_called_clean(self):
+        self.assertEqual(checks.SKIPPED, self.result("Debug mode"))
+        self.assertEqual(checks.CLEAR, self.result("Debug mode", kinds=["py"]))
+
+    def test_only_chosen_folders_count(self):
+        self.write("mine/a.py", "x = 1")
+        self.write("copied/Dockerfile", "FROM a:1")
+        repo = Repo(self.root)
+        info = project.profile(repo)
+        self.assertIn("dockerfile", checks.kinds(repo, info))
+        self.assertNotIn("dockerfile", checks.kinds(repo, info, lambda path: path.startswith("mine/")))
+
+    def test_check_that_did_not_run_says_so(self):
+        self.assertEqual(checks.NOT_RUN, self.result("Known security problems"))
+
+    def test_found_and_hidden(self):
+        found = [{"rule": "py-debug", "status": "CHECK"}]
+        self.assertEqual(checks.LOOK, self.result("Debug mode", findings=found))
+        found[0]["status"] = "CONFIRMED"
+        self.assertEqual(checks.PROBLEM, self.result("Debug mode", findings=found))
+        self.assertEqual(checks.HIDDEN, self.result("Debug mode", kinds=["py"], hidden_rules=["py-debug"]))
+
+
 class WholeRun(Case):
     def test_only_chosen_folder(self):
         self.write("mine/a.py", 'password = "%s"' % PASSWORD)
@@ -223,6 +261,12 @@ class WholeRun(Case):
             paths = {f["path"] for f in json.load(fh)["findings"]}
         self.assertIn("mine/a.py", paths)
         self.assertNotIn("copied/b.py", paths)
+
+    def test_install_skill(self):
+        subprocess.run([sys.executable, os.path.join(HERE, "review.py"), "install-skill", "--to", self.tmp.name],
+                       check=True, capture_output=True)
+        with open(os.path.join(self.tmp.name, "crack-review", "SKILL.md"), encoding="utf-8") as fh:
+            self.assertIn(f"tool folder: `{HERE}`", fh.read())
 
     def test_scan_then_compare(self):
         self.write("a.py", 'password = "%s"' % PASSWORD)

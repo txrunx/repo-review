@@ -6,7 +6,9 @@ You need Python 3.10 or newer, and Git. There is nothing else to install.
 
 ## Run a review
 
-Open a terminal in this folder and run:
+On Windows, double-click `review.cmd`, paste the link, and press Enter. Both PDF files open by themselves.
+
+Or open a terminal in this folder and run:
 
 ```powershell
 .\review.cmd https://github.com/owner/project
@@ -20,14 +22,36 @@ A folder on your computer works too:
 
 On Mac or Linux, use `python3 review.py` instead of `.\review.cmd`.
 
-Then open `reviews\<project>\report.html`. Start with **Say this on the call**.
+Every review makes two PDF files in `reviews\<project>`:
+
+- `review.pdf`: the result, what to say on the call, a list of what has to be fixed, and the proof for each finding.
+- `checks-explained.pdf`: every check in plain words, its result for this project, an example, and how to fix it. It ends with the checks that a person must do by hand.
+
+The PDF files are made with Edge or Chrome. Without one of them, open `report.html`.
+
+## Run it in VS Code
+
+1. Open this folder in VS Code.
+2. Press **Ctrl+Shift+B**.
+3. Paste the link and press Enter.
 
 ## Make it deeper with Claude
 
 The command finds problems that follow a pattern. It cannot judge whether the product makes sense, or whether a permission check is missing. Claude can.
 
-1. Open this folder in Claude Code.
-2. Type `/repo-review https://github.com/owner/project`
+Install the skill once, so that it works from any folder:
+
+```powershell
+.\review.cmd install-skill
+```
+
+Then start a new Claude Code session and type:
+
+```text
+/crack-review https://github.com/owner/project
+```
+
+If you move this folder, install the skill again.
 
 Claude reads the code and lists what it found. The tool then checks each claim against the real files. It rejects a claim when the quoted code is not in the file, or when something "missing" is actually there.
 
@@ -91,7 +115,7 @@ python -m unittest discover tests
 
 - The normal review runs on your computer and sends no code anywhere. It only contacts the Git server to copy the project.
 - `--deps` sends library names and versions to [OSV.dev](https://osv.dev), not code.
-- `/repo-review` lets Claude read the code. **Ask your company before using it on private code.**
+- `/crack-review` lets Claude read the code. **Ask your company before using it on private code.**
 - The tool never runs the project it reviews. Secrets it recognises are hidden in reports.
 - Reports stay in `reviews`, which Git ignores. If you use `--out`, keep that folder out of Git too.
 

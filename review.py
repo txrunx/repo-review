@@ -8,7 +8,7 @@ import re
 import subprocess
 import sys
 
-from reviewer import project, report, rules, verify
+from reviewer import checks, pdf, project, report, rules, verify
 from reviewer.files import Repo
 from reviewer.findings import LEVELS
 
@@ -48,9 +48,11 @@ def save(data, folder):
                        ("report.md", report.markdown(data)), ("report.html", report.webpage(data))):
         with open(os.path.join(folder, name), "w", encoding="utf-8", newline="\n") as fh:
             fh.write(text)
+    print("Making the PDF files ...")
+    return pdf.make(data, folder)
 
 
-def summary(data, folder):
+def summary(data, folder, pdfs):
     print()
     for level in LEVELS:
         print(f"  {level:7}{sum(f['level'] == level for f in data['findings'])}")
@@ -59,7 +61,12 @@ def summary(data, folder):
         print("\nFirst things to raise:")
     for text, _, _ in notes:
         print("  - " + text)
-    print(f"\nReport: {os.path.join(folder, 'report.html')}")
+    print()
+    for path in pdfs:
+        print(f"PDF:      {path}")
+    if len(pdfs) < 2:
+        print("Not every PDF could be made. Edge or Chrome is needed. The web page below has the same findings.")
+    print(f"Web page: {os.path.join(folder, 'report.html')}")
 
 
 def load(path):
@@ -75,13 +82,19 @@ def load(path):
 def without_ignored(findings, folder, limits):
     path = os.path.join(folder, "ignore.txt")
     if not os.path.exists(path):
-        return findings
+        return findings, []
     with open(path, encoding="utf-8-sig") as fh:
         ids = {line.split("#")[0].strip() for line in fh} - {""}
     kept = [f for f in findings if f["id"] not in ids]
     if len(kept) < len(findings):
         limits.append(f"{len(findings) - len(kept)} findings were hidden by ignore.txt.")
-    return kept
+    return kept, sorted({f["rule"] for f in findings if f["id"] in ids})
+
+
+def chosen(only):
+    """The folders from --only, and a test that tells whether a path is inside them."""
+    parts = tuple(p.strip().replace("\\", "/").strip("/") for p in (only or "").split(",") if p.strip())
+    return parts, lambda path: not parts or path in parts or path.startswith(tuple(p + "/" for p in parts))
 
 
 def scan(args):
@@ -91,6 +104,8 @@ def scan(args):
         sys.exit("No readable files found.")
     print(f"Reading {len(repo.files)} files ...")
     info, limits = project.profile(repo), []
+    parts, wanted = chosen(args.only)
+    kinds = checks.kinds(repo, info, wanted)
     found = list(rules.run(repo)) + list(project.run(repo, info))
 
     if args.no_history or not repo.is_git:
@@ -98,6 +113,7 @@ def scan(args):
     else:
         print("Searching old commits ...")
         found += project.history(repo, project.current_tokens(repo))
+        kinds.append("history")
         limits.append("Old commits were searched for known token formats only, up to the latest 3,000 commits.")
         if info["shallow"]:
             limits.append("This is a partial copy, so older commits were not searched.")
@@ -105,6 +121,7 @@ def scan(args):
         print("Asking OSV.dev about library versions ...")
         try:
             found += project.known_holes(repo)
+            kinds.append("deps" if any(wanted(path) for path, _ in project.packages(repo).values()) else "no libraries")
             limits.append(f"{len(project.packages(repo))} exact library versions were looked up "
                           "(requirements.txt and package-lock.json only).")
         except OSError as err:
@@ -112,18 +129,18 @@ def scan(args):
     else:
         limits.append("Libraries were not checked for known security problems. Add --deps to do that.")
 
-    if args.only:
-        wanted = tuple(p.strip().replace("\\", "/").strip("/") for p in args.only.split(",") if p.strip())
-        found = [f for f in found if f.line == 0 and f.path.startswith("(") or f.path in wanted
-                 or f.path.startswith(tuple(w + "/" for w in wanted))]
-        limits.append("Only these parts are in this report: " + ", ".join(wanted) + ".")
+    if parts:
+        found = [f for f in found if f.path == "(whole project)" or wanted(f.path)]
+        limits.append("Only these parts are in this report: " + ", ".join(parts) + ".")
     unique = {(f.finish().id, f.line): f.as_dict() for f in found}
     folder = os.path.join(args.out, name)
-    findings = without_ignored(list(unique.values()), folder, limits)
+    findings, hidden = without_ignored(list(unique.values()), folder, limits)
     data = {"name": name, "root": root, "commit": repo.commit, "date": datetime.date.today().isoformat(), "profile": info,
-            "findings": report.order(findings), "rejected": [], "limits": limits, "skipped": repo.skipped}
-    save(data, folder)
-    summary(data, folder)
+            "findings": report.order(findings), "rejected": [], "limits": limits, "skipped": repo.skipped,
+            "kinds": kinds, "hidden_rules": hidden}
+    pdfs = save(data, folder)
+    summary(data, folder, pdfs)
+    return pdfs or [os.path.join(folder, "report.html")]
 
 
 def ai(args):
@@ -139,11 +156,22 @@ def ai(args):
     kept = [f for f in data["findings"] if f["rule"] != "ai"]
     data["findings"] = report.order(kept + [f.as_dict() for f in accepted])
     data["rejected"] = rejected
-    save(data, folder)
+    pdfs = save(data, folder)
     print(f"AI findings accepted: {len(accepted)}   rejected: {len(rejected)}")
     for r in rejected:
         print(f"  rejected: {r['title']} ({r['reason']})")
-    summary(data, folder)
+    summary(data, folder, pdfs)
+
+
+def install_skill(args):
+    """Copy the Claude skill to the user's own skills, with the address of this folder in it."""
+    with open(os.path.join(HERE, ".claude", "skills", "crack-review", "SKILL.md"), encoding="utf-8") as fh:
+        text = fh.read()
+    folder = os.path.join(args.to, "crack-review")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "SKILL.md"), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(text.replace("the one that contains `review.py`", f"`{HERE}`"))
+    print(f"Installed in {folder}\nStart a new Claude Code session and type /crack-review")
 
 
 def compare(args):
@@ -159,7 +187,16 @@ def main():
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8", errors="replace")
     argv = sys.argv[1:]
-    if argv and argv[0] not in ("scan", "ai", "compare", "-h", "--help"):
+    asked = not argv     # started with a double-click
+    if asked:
+        try:
+            target = input("Paste a Git link or a folder path, then press Enter: ").strip().strip('"')
+        except EOFError:
+            target = ""
+        if not target:
+            sys.exit("Nothing was entered.")
+        argv = ["scan", target]
+    if argv and argv[0] not in ("scan", "ai", "compare", "install-skill", "-h", "--help"):
         argv.insert(0, "scan")
     parser = argparse.ArgumentParser(
         prog="review", description="Review any repository. Nothing in it is run, and no code leaves your computer.")
@@ -180,12 +217,18 @@ def main():
     p.add_argument("old")
     p.add_argument("new")
     p.set_defaults(run=compare)
+    p = sub.add_parser("install-skill", help="add the /crack-review skill to Claude Code")
+    p.add_argument("--to", default=os.path.join(os.path.expanduser("~"), ".claude", "skills"), help=argparse.SUPPRESS)
+    p.set_defaults(run=install_skill)
     args = parser.parse_args(argv)
     if args.command == "scan":
         args.out = os.path.abspath(args.out)
     elif args.command == "ai":
         args.review = os.path.abspath(args.review)
-    args.run(args)
+    files = args.run(args)
+    if asked and hasattr(os, "startfile"):
+        for path in files or []:
+            os.startfile(path)
 
 
 if __name__ == "__main__":
