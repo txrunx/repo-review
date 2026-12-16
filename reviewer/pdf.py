@@ -1,4 +1,4 @@
-"""Make two PDFs: the review, and the explanation of every check. Uses Edge or Chrome, so nothing is installed."""
+"""Make the PDF files. Uses Edge or Chrome, so nothing is installed."""
 import html
 import os
 import pathlib
@@ -34,6 +34,12 @@ pre{font:9pt/1.45 Consolas,monospace;background:#f3f6f8;padding:2mm 3mm;margin:1
 .High,.r0{background:#fbe0dc;color:#8d1f12}.Medium,.r1{background:#fdeccb;color:#744a00}.Low{background:#e3ebf5;color:#274a75}.r2{background:#dcf0e2;color:#175c31}
 .check{break-inside:avoid;margin-bottom:6mm;padding-bottom:3mm;border-bottom:.25mm solid #cfd8de}.check h3{margin-top:0}
 .pair{display:flex;gap:4mm}.pair div{flex:1;min-width:0}.pair span,.label{font-size:9pt;font-weight:600;color:#42505e}
+.note{background:#eef5f6;padding:3mm 4mm;border-radius:1mm;margin:3mm 0 4mm;break-inside:avoid}.keep{background:#fdf3dc}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:2mm;margin:3mm 0 5mm;break-inside:avoid}.flow i{font-style:normal;color:#5b6675}
+.flow span{border:.4mm solid #2c7686;border-radius:1.2mm;padding:1.6mm 3mm;font-weight:600;font-size:9.5pt}
+.code{break-inside:avoid;margin:3mm 0 4mm}.code pre{border-left:.8mm solid #7fc4cf;border-radius:0}code{font:9pt Consolas,monospace}
+.chapter h2{margin-top:5mm}.chapter .code{margin:2mm 0 3mm}.chapter p{margin-bottom:2mm}.chapter .note{margin:2.5mm 0 3mm;padding:2.4mm 4mm}.chapter td{padding:1.4mm 2.2mm}
+.toc{font-size:12pt;margin-bottom:8mm}.toc a{color:#123c4a;text-decoration:none}
 """
 RESULT_CLASS = {checks.PROBLEM: "r0", checks.LOOK: "r1", checks.CLEAR: "r2"}
 
@@ -194,33 +200,35 @@ def finished(path):
         return False
 
 
-def make(data, folder):
-    """Write both PDFs. Returns their paths, or an empty list when no browser could print them."""
-    program, made = browser(), []
-    for name, build in (("review.pdf", review), ("checks-explained.pdf", explained)):
-        target = os.path.join(folder, name)
+def write(content, target):
+    """Print one page to a PDF file. Returns True when the file is complete."""
+    try:
+        if os.path.exists(target):
+            os.remove(target)      # an old PDF must never look like the new result
+    except OSError:
+        print(f"Close {target} and run this again. It is open in another program.")
+        return False
+    program = browser()
+    if not program:
+        return False
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        source = pathlib.Path(tmp, "page.html")
+        source.write_text(content, encoding="utf-8")
         try:
-            if os.path.exists(target):
-                os.remove(target)      # an old PDF must never look like the new result
-        except OSError:
-            print(f"Close {target} and run the review again. It is open in another program.")
-            continue
-        if not program:
-            continue
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-            source = pathlib.Path(tmp, "page.html")
-            source.write_text(build(data), encoding="utf-8")
-            try:
-                subprocess.run([program, "--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions",
-                                f"--user-data-dir={os.path.join(tmp, 'profile')}", "--no-pdf-header-footer",
-                                "--generate-pdf-document-outline", f"--print-to-pdf={target}", source.as_uri()],
-                               capture_output=True, timeout=120)
-                # Edge can return before it has finished, so wait for the end of the file.
-                end = time.monotonic() + 60
-                while not finished(target) and time.monotonic() < end:
-                    time.sleep(0.3)
-            except (OSError, subprocess.TimeoutExpired):
-                pass
-        if finished(target):
-            made.append(target)
-    return made
+            subprocess.run([program, "--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions",
+                            f"--user-data-dir={os.path.join(tmp, 'profile')}", "--no-pdf-header-footer",
+                            "--generate-pdf-document-outline", f"--print-to-pdf={target}", source.as_uri()],
+                           capture_output=True, timeout=120)
+            # Edge can return before it has finished, so wait for the end of the file.
+            end = time.monotonic() + 60
+            while not finished(target) and time.monotonic() < end:
+                time.sleep(0.3)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    return finished(target)
+
+
+def make(data, folder):
+    """Write both review PDFs. Returns the paths of those that worked."""
+    pages = {"review.pdf": review(data), "checks-explained.pdf": explained(data)}
+    return [os.path.join(folder, name) for name, content in pages.items() if write(content, os.path.join(folder, name))]

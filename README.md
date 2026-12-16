@@ -55,6 +55,8 @@ If you move this folder, install the skill again.
 
 Claude reads the code and lists what it found. The tool then checks each claim against the real files. It rejects a claim when the quoted code is not in the file, or when something "missing" is actually there.
 
+It also makes a third PDF, `codebase-explained.pdf`. It explains the whole project in chapters: what it is for, how people use it, how the parts work together, the path of one click through the code, how to start it, and how to explain it on a call. The tool refuses to make this PDF when a code example or folder in it is not in the project.
+
 This proves that the code exists. It does not prove that Claude understood it correctly, so open the important ones yourself.
 
 ## What it checks

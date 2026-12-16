@@ -8,7 +8,7 @@ import re
 import subprocess
 import sys
 
-from reviewer import checks, pdf, project, report, rules, verify
+from reviewer import chapters, checks, pdf, project, report, rules, verify
 from reviewer.files import Repo
 from reviewer.findings import LEVELS
 
@@ -143,12 +143,29 @@ def scan(args):
     return pdfs or [os.path.join(folder, "report.html")]
 
 
-def ai(args):
-    data = load(args.review)
-    folder = args.review if os.path.isdir(args.review) else os.path.dirname(args.review)
+def reopen(path):
+    """An earlier review, its folder, and the same version of the project."""
+    data = load(path)
     repo = Repo(data["root"])
     if repo.commit != data["commit"]:
         sys.exit("The repository changed since the review. Run the review again first.")
+    return data, path if os.path.isdir(path) else os.path.dirname(path), repo
+
+
+def explain(args):
+    data, folder, repo = reopen(args.review)
+    book = load(args.chapters)
+    wrong = chapters.check(repo, book)
+    if wrong:
+        sys.exit("No PDF was made. Correct these first:\n" + "\n".join("  - " + w for w in wrong))
+    target = os.path.join(folder, "codebase-explained.pdf")
+    if not pdf.write(chapters.book_page(data, book), target):
+        sys.exit("The PDF could not be made. Edge or Chrome is needed.")
+    print(f"PDF:      {target}")
+
+
+def ai(args):
+    data, folder, repo = reopen(args.review)
     try:
         accepted, rejected = verify.check(repo, load(args.claims))
     except ValueError as err:
@@ -196,7 +213,7 @@ def main():
         if not target:
             sys.exit("Nothing was entered.")
         argv = ["scan", target]
-    if argv and argv[0] not in ("scan", "ai", "compare", "install-skill", "-h", "--help"):
+    if argv and argv[0] not in ("scan", "ai", "explain", "compare", "install-skill", "-h", "--help"):
         argv.insert(0, "scan")
     parser = argparse.ArgumentParser(
         prog="review", description="Review any repository. Nothing in it is run, and no code leaves your computer.")
@@ -213,6 +230,10 @@ def main():
     p.add_argument("review", help="review folder")
     p.add_argument("claims", help="JSON file written by the AI")
     p.set_defaults(run=ai)
+    p = sub.add_parser("explain", help="make a PDF with chapters that explain the project")
+    p.add_argument("review", help="review folder")
+    p.add_argument("chapters", help="JSON file written by the AI")
+    p.set_defaults(run=explain)
     p = sub.add_parser("compare", help="see what was fixed between two reviews")
     p.add_argument("old")
     p.add_argument("new")
@@ -223,7 +244,7 @@ def main():
     args = parser.parse_args(argv)
     if args.command == "scan":
         args.out = os.path.abspath(args.out)
-    elif args.command == "ai":
+    elif args.command in ("ai", "explain"):
         args.review = os.path.abspath(args.review)
     files = args.run(args)
     if asked and hasattr(os, "startfile"):

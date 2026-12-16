@@ -1,6 +1,6 @@
 ---
 name: crack-review
-description: Crack and review any codebase (a folder or a Git address). Explains how it works, finds what is wrong or missing, proves every finding with file and line, and makes two PDFs plus short call notes. Use when the user asks to crack, review, evaluate or check a repo or project.
+description: Crack and review any codebase (a folder or a Git address). Explains how it works, finds what is wrong or missing, proves every finding with file and line, and makes three PDFs (how it works in chapters, the review, every check explained) plus short call notes. Use when the user asks to crack, review, evaluate or check a repo or project.
 ---
 
 # Crack and review a codebase
@@ -23,7 +23,10 @@ Input: a folder or a Git address. Work in the tool folder: the one that contains
 4. Review the areas listed under `profile.areas`, using the questions below.
 5. Write what you found to `reviews/<name>/ai-findings.json`, in the format below.
 6. Run `python review.py ai reviews/<name> reviews/<name>/ai-findings.json`. It rejects every claim that the files do not support. Read the code again for each rejected claim, then correct it or drop it. Do not reword a claim only to make it pass.
-7. Give the user the result: how it works in a few lines, one sentence verdict, what is missing, what is wrong, what is good, what to say on the call, and questions to ask. Use short, plain words. Link `reviews/<name>/review.pdf` and `reviews/<name>/checks-explained.pdf`.
+7. Write the chapters that explain the project to `reviews/<name>/chapters.json`, in the format below. Always do this, also when the user only asks for a review.
+8. Run `python review.py explain reviews/<name> reviews/<name>/chapters.json`. It makes `codebase-explained.pdf`, or lists every quote and path that is not in the project. Read the file again and correct those.
+9. Look at the pages of the new PDF before you give it to the user.
+10. Give the user the result: how it works in a few lines, one sentence verdict, what is missing, what is wrong, what is good, what to say on the call, and questions to ask. Use short, plain words. Link `reviews/<name>/codebase-explained.pdf`, `reviews/<name>/review.pdf` and `reviews/<name>/checks-explained.pdf`.
 
 ## What to look for
 
@@ -67,3 +70,36 @@ When a whole file or folder is missing, use `absent_file` with part of its path.
 ```
 
 `level` is `High`, `Medium` or `Low`. High means data loss, a security hole, or a main feature that does not work.
+
+## Format of chapters.json
+
+Write for a beginner: short sentences, plain words, and each new term explained once. Use 10 to 18 chapters, in this order when they fit:
+
+1. What it is, and who uses it
+2. The words you must know
+3. The map of the folders
+4. The programs that run together
+5. How people use it, screen by screen
+6. One chapter for each main part
+7. One real click, from the screen to the saved result, with the code of each step
+8. Login and permissions
+9. Background jobs, and how to extend it
+10. What this person added, when it is a copy of another project
+11. How to start it and what to try in the first hour. Say that you did not run it.
+12. How to explain it on a call: one minute of text, likely questions with answers, and questions to ask the author
+
+```json
+{"about": "One sentence for the cover.",
+ "chapters": [{"title": "Stock and its history", "blocks": [
+   {"text": "Plain sentences."},
+   {"like": "A comparison with daily life."},
+   {"flow": ["Form", "API", "Database"]},
+   {"title": "The steps", "steps": ["First", "Second"]},
+   {"list": ["One", "Two"]},
+   {"table": {"head": ["Word", "Meaning"], "rows": [["Part", "A kind of thing"]]}},
+   {"files": [["src/stock/", "Everything about stock"]]},
+   {"code": {"file": "src/stock/models.py", "line": 42, "quote": "copied exactly", "explain": "What it does."}},
+   {"remember": "The one idea to keep."}]}]}
+```
+
+Each block has one kind, and may have a `title`. Keep quotes to 1 to 4 lines. Read the code behind every sentence. Do not explain from memory of a well-known project, because this version can be different.

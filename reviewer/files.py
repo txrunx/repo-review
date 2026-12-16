@@ -11,6 +11,8 @@ SKIP_DIRS = {
     "target", "vendor", ".next", ".nuxt", ".gradle", "coverage", ".tox", ".mypy_cache",
     ".pytest_cache", ".idea", ".terraform", "Pods",
 }
+# Often made by a tool, but also normal names for source code. Committed files decide.
+MAYBE_SOURCE = {"build", "target", "coverage"}
 BINARY = {
     ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".bmp", ".pdf", ".zip", ".gz", ".tgz",
     ".tar", ".7z", ".rar", ".jar", ".war", ".class", ".exe", ".dll", ".so", ".dylib", ".woff",
@@ -108,6 +110,7 @@ class Repo:
         self.is_git = bool(git(self.root, "rev-parse", "--git-dir"))
         self.commit = git(self.root, "rev-parse", "HEAD").strip()
         self.tracked = set(filter(None, git(self.root, "ls-files", "-z").split("\0")))
+        self.tracked_dirs = {p[:i] for p in self.tracked for i, c in enumerate(p) if c == "/"}
         self._load()
         self.by_path = {f.path: f for f in self.files}
 
@@ -117,7 +120,7 @@ class Repo:
             kept = []
             for d in sorted(dirs):
                 rel = d if rel_dir == "." else f"{rel_dir}/{d}"
-                if d in SKIP_DIRS:
+                if d in SKIP_DIRS and not (d in MAYBE_SOURCE and rel in self.tracked_dirs):
                     if d != ".git":
                         self.skipped.append((rel + "/", "dependency or build folder"))
                 elif not os.path.islink(os.path.join(folder, d)):

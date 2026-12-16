@@ -12,7 +12,7 @@ import unittest
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 
-from reviewer import checks, pdf, project, report, rules, verify  # noqa: E402
+from reviewer import chapters, checks, pdf, project, report, rules, verify  # noqa: E402
 from reviewer.files import Repo  # noqa: E402
 
 TOKEN = "gh" + "p_" + "a1B2c3D4e5" * 4
@@ -144,6 +144,13 @@ class Safety(Case):
         for text in (report.webpage(data), pdf.review(data), pdf.explained(data)):
             self.assertNotIn("<script>", text)
 
+    def test_committed_build_folder_is_read(self):
+        self.write("build/models.py", "x = 1")
+        self.assertNotIn("build/models.py", Repo(self.root).by_path)
+        subprocess.run(["git", "init", "-q", self.root], check=True)
+        subprocess.run(["git", "-C", self.root, "add", "-A"], check=True)
+        self.assertIn("build/models.py", Repo(self.root).by_path)
+
     def test_private_untracked_files_are_left_alone(self):
         self.git("init", "-q")
         self.write("a.txt", "x")
@@ -211,6 +218,34 @@ class AiClaims(Case):
     def test_missing_file_claims(self):
         self.assertIsNotNone(self.judge(absent_file="plugin.py")[0])
         self.assertIsNone(self.judge(absent_file="app.py")[0])
+
+
+class Chapters(Case):
+    def check(self, block):
+        self.write("src/app.py", "def start():\n    return open_shop()\n")
+        self.book = {"about": "A shop.", "chapters": [{"title": "Start", "blocks": [block]}]}
+        return chapters.check(Repo(self.root), self.book)
+
+    def code(self, quote, line=2):
+        return {"code": {"file": "src/app.py", "line": line, "quote": quote, "explain": "It starts."}}
+
+    def test_real_code_is_accepted_and_line_corrected(self):
+        self.assertEqual([], self.check(self.code("return open_shop()", 1)))
+        self.assertEqual(2, self.book["chapters"][0]["blocks"][0]["code"]["line"])
+
+    def test_invented_code_is_rejected(self):
+        self.assertIn("not in src/app.py", self.check(self.code("return close_shop()"))[0])
+
+    def test_invented_folder_is_rejected(self):
+        self.assertIn("lib", self.check({"files": [["src/", "code"], ["lib/", "nothing"]]})[0])
+
+    def test_uneven_table_is_rejected(self):
+        self.assertTrue(self.check({"table": {"head": ["a", "b"], "rows": [["1"]]}}))
+
+    def test_password_and_html_are_not_shown(self):
+        text = chapters.draw("code", {"file": "a<b", "line": 1, "quote": f'password = "{PASSWORD}"', "explain": "<script>"})
+        self.assertNotIn(PASSWORD, text)
+        self.assertNotIn("<script>", text)
 
 
 class Explained(Case):
