@@ -62,11 +62,39 @@ def summary(data, folder, pdfs):
     for text, _, _ in notes:
         print("  - " + text)
     print()
-    for path in pdfs:
-        print(f"PDF:      {path}")
     if len(pdfs) < 2:
         print("Not every PDF could be made. Edge or Chrome is needed. The web page below has the same findings.")
     print(f"Web page: {os.path.join(folder, 'report.html')}")
+    status(folder)
+
+
+PDFS = (("codebase-explained.pdf", "How the project works, in chapters"),
+        ("review.pdf", "What is wrong and what to fix"),
+        ("checks-explained.pdf", "Every check explained"))
+
+
+def status(folder):
+    """Show which PDF files are ready, so that nobody has to look for them."""
+    ready = [name for name, _ in PDFS if pdf.finished(os.path.join(folder, name))]
+    print("\n" + "=" * 70)
+    print(f"  {os.path.basename(folder)}: {len(ready)} of {len(PDFS)} PDF files are ready")
+    print("=" * 70)
+    for name, text in PDFS:
+        print(f"  {'[READY]  ' if name in ready else '[MISSING]'} {name:24} {text}")
+    if PDFS[0][0] not in ready:
+        print("\n  The chapters need Claude. Type /crack-review and the link in Claude.")
+    print(f"\n  Folder: {folder}\n" + "=" * 70)
+    return [os.path.join(folder, name) for name in ready]
+
+
+def done(args):
+    folder = os.path.abspath(args.review)
+    if not os.path.isdir(folder):
+        sys.exit(f"No review folder: {folder}")
+    ready = status(folder)
+    if not args.no_open and hasattr(os, "startfile"):
+        for path in reversed(ready):     # the chapters come last, so they are in front
+            os.startfile(path)
 
 
 def load(path):
@@ -161,7 +189,7 @@ def explain(args):
     target = os.path.join(folder, "codebase-explained.pdf")
     if not pdf.write(chapters.book_page(data, book), target):
         sys.exit("The PDF could not be made. Edge or Chrome is needed.")
-    print(f"PDF:      {target}")
+    status(folder)
 
 
 def ai(args):
@@ -213,7 +241,7 @@ def main():
         if not target:
             sys.exit("Nothing was entered.")
         argv = ["scan", target]
-    if argv and argv[0] not in ("scan", "ai", "explain", "compare", "install-skill", "-h", "--help"):
+    if argv and argv[0] not in ("scan", "ai", "explain", "done", "compare", "install-skill", "-h", "--help"):
         argv.insert(0, "scan")
     parser = argparse.ArgumentParser(
         prog="review", description="Review any repository. Nothing in it is run, and no code leaves your computer.")
@@ -234,6 +262,10 @@ def main():
     p.add_argument("review", help="review folder")
     p.add_argument("chapters", help="JSON file written by the AI")
     p.set_defaults(run=explain)
+    p = sub.add_parser("done", help="show which PDF files are ready, and open them")
+    p.add_argument("review", help="review folder")
+    p.add_argument("--no-open", action="store_true", help="only show the list")
+    p.set_defaults(run=done)
     p = sub.add_parser("compare", help="see what was fixed between two reviews")
     p.add_argument("old")
     p.add_argument("new")

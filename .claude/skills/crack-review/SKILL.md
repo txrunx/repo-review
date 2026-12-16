@@ -14,6 +14,16 @@ Input: a folder or a Git address. Work in the tool folder: the one that contains
 - Never write a password, key or token in the chat or in a file. Say where it is, and that the owner should be told privately.
 - Say what you did not check. Never say that something passed if you did not run it.
 
+## Show progress
+
+The user watches the terminal and cannot see what is happening otherwise. Before each stage, write one line in the chat:
+
+- `[1/5] Running the checks ...`
+- `[2/5] Reading the code ...`
+- `[3/5] Checking the findings. review.pdf and checks-explained.pdf are next.`
+- `[4/5] Writing the chapters. This is the longest part.`
+- `[5/5] Looking at the pages ...`
+
 ## Steps
 
 1. Run `python review.py <target>`. The offline checks read every text file. Ask before adding `--deps`, because it sends library names to OSV.dev.
@@ -26,7 +36,8 @@ Input: a folder or a Git address. Work in the tool folder: the one that contains
 7. Write the chapters that explain the project to `reviews/<name>/chapters.json`, in the format below. Always do this, also when the user only asks for a review.
 8. Run `python review.py explain reviews/<name> reviews/<name>/chapters.json`. It makes `codebase-explained.pdf`, or lists every quote and path that is not in the project. Read the file again and correct those.
 9. Look at the pages of the new PDF before you give it to the user.
-10. Give the user the result: how it works in a few lines, one sentence verdict, what is missing, what is wrong, what is good, what to say on the call, and questions to ask. Use short, plain words. Link `reviews/<name>/codebase-explained.pdf`, `reviews/<name>/review.pdf` and `reviews/<name>/checks-explained.pdf`.
+10. Run `python review.py done reviews/<name>`. It lists the three PDF files and opens them.
+11. Give the user the result. Start with the line `FINISHED: 3 of 3 PDF files are ready`, then list the three files with their full paths, because the output of commands is folded away in the terminal. If one is missing, say which one and why. After that: how it works in a few lines, one sentence verdict, what is missing, what is wrong, what is good, what to say on the call, and questions to ask. Use short, plain words. Link `reviews/<name>/codebase-explained.pdf`, `reviews/<name>/review.pdf` and `reviews/<name>/checks-explained.pdf`.
 
 ## What to look for
 

@@ -297,6 +297,14 @@ class WholeRun(Case):
         self.assertIn("mine/a.py", paths)
         self.assertNotIn("copied/b.py", paths)
 
+    def test_done_shows_ready_and_missing(self):
+        self.write("review.pdf", "%PDF %%EOF")
+        shown = subprocess.run([sys.executable, os.path.join(HERE, "review.py"), "done", self.root, "--no-open"],
+                               check=True, capture_output=True, text=True, encoding="utf-8").stdout
+        self.assertIn("1 of 3", shown)
+        self.assertRegex(shown, r"\[READY\] +review.pdf")
+        self.assertRegex(shown, r"\[MISSING\] +codebase-explained.pdf")
+
     def test_install_skill(self):
         subprocess.run([sys.executable, os.path.join(HERE, "review.py"), "install-skill", "--to", self.tmp.name],
                        check=True, capture_output=True)

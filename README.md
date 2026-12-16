@@ -119,6 +119,12 @@ See what was fixed. Save the first review in its own folder, then compare:
 .\review.cmd compare before\project after\project
 ```
 
+See which PDF files are ready, and open them:
+
+```powershell
+python review.py done reviews\owner-project
+```
+
 Run the tool's own tests:
 
 ```powershell
